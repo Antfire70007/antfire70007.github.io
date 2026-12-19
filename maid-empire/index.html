@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>女僕帝國</title>
+<style>
+  :root{--pink:#e75480;--deep:#7b2d4e;--bg:#fff5f8;--card:#fff;--line:#f3c6d5;--gold:#d99a16}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:"Microsoft JhengHei","PingFang TC",sans-serif;background:var(--bg);color:#40222f}
+  header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;
+    padding:10px 16px;background:linear-gradient(90deg,#7b2d4e,#e75480);color:#fff}
+  header h1{font-size:20px;margin:0}
+  .res{font-size:15px}
+  .res b{font-size:19px}
+  main{display:grid;grid-template-columns:340px 1fr;gap:14px;padding:14px;max-width:1080px;margin:0 auto}
+  @media(max-width:760px){main{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+  .stage{text-align:center;position:relative;overflow:hidden}
+  /* 立繪佔位：正式版換成女僕立繪圖（見 README） */
+  .portrait{height:300px;border-radius:12px;display:flex;align-items:center;justify-content:center;
+    font-size:120px;background:radial-gradient(circle at 50% 35%,#ffe3ee,#f7b8cf 70%,#ee93b4);
+    user-select:none;cursor:pointer;transition:transform .06s}
+  .portrait:active{transform:scale(.985)}
+  .maid-name{font-size:22px;font-weight:700;margin-top:10px}
+  .costume{color:var(--deep);font-size:14px}
+  .bar{height:10px;background:#fbe3ec;border-radius:6px;overflow:hidden;margin:8px 0 4px}
+  .bar>i{display:block;height:100%;background:linear-gradient(90deg,#f28bb0,var(--pink));width:0%}
+  .small{font-size:12px;color:#8a5a6d}
+  .float{position:absolute;font-weight:700;color:var(--pink);pointer-events:none;animation:up 1s ease-out forwards}
+  @keyframes up{to{transform:translateY(-70px);opacity:0}}
+  nav.tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+  nav.tabs button{border:1px solid var(--line);background:#fff;border-radius:999px;padding:6px 14px;cursor:pointer}
+  nav.tabs button.on{background:var(--pink);color:#fff;border-color:var(--pink)}
+  .row{display:flex;justify-content:space-between;align-items:center;gap:10px;
+    border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:8px;background:#fff}
+  .row .t{font-weight:700}
+  .row .d{font-size:12px;color:#8a5a6d}
+  button.buy{background:var(--pink);color:#fff;border:0;border-radius:8px;padding:8px 14px;cursor:pointer;white-space:nowrap}
+  button.buy:disabled{background:#d8b7c2;cursor:not-allowed}
+  button.ghost{background:#fff;color:var(--deep);border:1px solid var(--line);border-radius:8px;padding:8px 14px;cursor:pointer}
+  button.ghost:disabled{opacity:.45;cursor:not-allowed}
+  .rarity{font-weight:800;padding:1px 8px;border-radius:6px;color:#fff;font-size:12px}
+  .R{background:#7a9e7e}.SR{background:#7e6fc4}.SSR{background:var(--gold)}.UR{background:linear-gradient(90deg,#e75480,#d99a16)}
+  textarea{width:100%;min-height:70px;border:1px solid var(--line);border-radius:8px;padding:8px;font-size:12px}
+  #toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);background:#40222f;color:#fff;
+    padding:10px 18px;border-radius:999px;opacity:0;transition:opacity .25s;pointer-events:none;max-width:92vw;text-align:center}
+  #toast.show{opacity:1}
+  .gacha-result{font-size:17px;text-align:center;padding:14px;border:1px dashed var(--line);border-radius:10px;margin-top:10px;min-height:56px}
+</style>
+</head>
+<body>
+<header>
+  <h1>👑 女僕帝國 <span style="font-size:12px;font-weight:normal;opacity:.75">v1.1.0</span></h1>
+  <div class="res">💗 愛心 <b id="hearts">0</b>　·　每秒 <b id="cps">0</b>　·　每次點擊 <b id="clickPow">1</b></div>
+</header>
+<main>
+  <section class="card stage" id="stage">
+    <div class="portrait" id="portrait" title="點擊收集愛心">👸</div>
+    <div class="maid-name" id="maidName">皮皮女僕</div>
+    <div class="costume" id="costume"></div>
+    <div class="bar"><i id="intBar"></i></div>
+    <div class="small" id="intText"></div>
+    <p class="small" id="maidLine"></p>
+    <p class="small">點立繪收集愛心，親密度也會慢慢上升。</p>
+  </section>
+
+  <section>
+    <nav class="tabs" id="tabs">
+      <button data-tab="helpers" class="on">幫手</button>
+      <button data-tab="upgrades">升級</button>
+      <button data-tab="maids">女僕</button>
+      <button data-tab="gacha">選秀抽獎</button>
+      <button data-tab="save">存檔</button>
+      <button data-tab="anbage">anbage</button>
+      <button data-tab="shop">商店</button>
+    </nav>
+    <div class="card" id="panel"></div>
+  </section>
+</main>
+<div id="toast"></div>
+
+<script>
+"use strict";
+/* 女僕帝國 gadget MVP：純前端、localStorage 存檔。
+   後續接 anbage appdata / 排行榜 / 成就 / 錢包的接點見 README。 */
+var SAVE_KEY = "maid-empire-gadget-v1";
+
+var MAIDS = [
+  {id:"pipi",   name:"皮皮女僕", emoji:"👸", unlock:0,      bonus:1.00, title:"女僕長兼王后",
+   line:"主人，今天也一起把帝國變大吧。"},
+  {id:"sakura", name:"櫻乃",     emoji:"🌸", unlock:80000,  bonus:1.25, title:"巫女風女僕",
+   line:"櫻花開的時候，帝國也會有好事發生。"},
+  {id:"yozuki", name:"夜月",     emoji:"🌙", unlock:250000, bonus:1.60, title:"哥德眼鏡女僕",
+   line:"夜裡的帳本，就交給我整理。"},
+  {id:"mikan",  name:"蜜柑",     emoji:"🍊", unlock:800000, bonus:2.20, title:"貓耳元氣女僕",
+   line:"元氣滿滿！今天也要大豐收！"}
+];
+var COSTUMES = [
+  {tier:"N",   at:0,     name:"經典女僕裝"},
+  {tier:"R",   at:800,   name:"櫻花圍裙"},
+  {tier:"SR",  at:3000,  name:"星空禮服"},
+  {tier:"SSR", at:8000,  name:"王宮盛裝"},
+  {tier:"UR",  at:20000, name:"女王加冕"}
+];
+var HELPERS = [
+  {id:"trainee", name:"見習女僕", emoji:"🧹", base:15,      cps:0.2},
+  {id:"cleaner", name:"掃除女僕", emoji:"✨", base:100,     cps:1},
+  {id:"kitchen", name:"廚房女僕", emoji:"🍰", base:1100,    cps:8},
+  {id:"garden",  name:"庭園女僕", emoji:"🌷", base:12000,   cps:47},
+  {id:"library", name:"書房女僕", emoji:"📚", base:130000,  cps:260},
+  {id:"butler",  name:"執事長",   emoji:"🎩", base:1400000, cps:1400}
+];
+var UPGRADES = [
+  {id:"tray",   name:"銀托盤",     desc:"點擊愛心 ×2",        cost:500,    kind:"click",  mult:2},
+  {id:"bell",   name:"金鈴鐺",     desc:"幫手效率 +50%",      cost:5000,   kind:"helper", mult:1.5},
+  {id:"tea",    name:"下午茶推車", desc:"點擊愛心 ×2",        cost:25000,  kind:"click",  mult:2},
+  {id:"hall",   name:"大宴會廳",   desc:"幫手效率 ×2",        cost:150000, kind:"helper", mult:2},
+  {id:"crown",  name:"帝國王冠",   desc:"全體產出 +50%",      cost:600000, kind:"all",    mult:1.5},
+  {id:"throne", name:"女王寶座",   desc:"全體產出 ×2",        cost:3000000,kind:"all",    mult:2}
+];
+var GACHA_COST = 3000;              // 單抽愛心
+var RATES = [["UR",0.01],["SSR",0.06],["SR",0.23],["R",0.70]];
+var SHARDS = {R:1, SR:3, SSR:10, UR:30};
+
+function defaultState(){
+  var s = {v:1, hearts:0, totalHearts:0, clicks:0,
+    helpers:{}, upgrades:{}, mainMaid:"pipi", maids:{},
+    gacha:{pulls:0, sinceSSR:0, sinceUR:0, shards:0, counts:{R:0,SR:0,SSR:0,UR:0}},
+    freeTenPulls:0, platform:{ach:{}, milestones:{}, grants:{}}, savedAt:0, lastSeen:Date.now()};
+  MAIDS.forEach(function(m){ s.maids[m.id] = {unlocked:m.unlock===0, intimacy:0}; });
+  HELPERS.forEach(function(h){ s.helpers[h.id] = 0; });
+  return s;
+}
+var S = load();
+function load(){
+  try{
+    var raw = localStorage.getItem(SAVE_KEY);
+    if(!raw) return defaultState();
+    var d = JSON.parse(raw), s = defaultState();
+    for(var k in d) s[k] = d[k];
+    if(s.freeTenPulls==null) s.freeTenPulls=0;
+  if(!s.platform) s.platform={ach:{},milestones:{},grants:{}};
+  if(!s.platform.grants) s.platform.grants={};
+  MAIDS.forEach(function(m){ if(!s.maids[m.id]) s.maids[m.id]={unlocked:m.unlock===0,intimacy:0}; });
+    HELPERS.forEach(function(h){ if(s.helpers[h.id]==null) s.helpers[h.id]=0; });
+    return s;
+  }catch(e){ return defaultState(); }
+}
+function save(){ S.lastSeen = Date.now(); S.savedAt = Date.now(); try{ localStorage.setItem(SAVE_KEY, JSON.stringify(S)); }catch(e){} }
+
+function maidBonus(){
+  var m = 1;
+  MAIDS.forEach(function(x){ if(S.maids[x.id].unlocked) m *= x.bonus; });
+  return m;
+}
+function upgradeMult(kind){
+  var m = 1;
+  UPGRADES.forEach(function(u){ if(S.upgrades[u.id] && (u.kind===kind || u.kind==="all")) m *= u.mult; });
+  return m;
+}
+function shardMult(){ return 1 + S.gacha.shards * 0.005; }  // 每碎片全體 +0.5%
+function clickPower(){ return 1 * upgradeMult("click") * maidBonus() * shardMult(); }
+function cps(){
+  var base = 0;
+  HELPERS.forEach(function(h){ base += h.cps * (S.helpers[h.id]||0); });
+  return base * upgradeMult("helper") * maidBonus() * shardMult();
+}
+function helperCost(h){ return Math.ceil(h.base * Math.pow(1.15, S.helpers[h.id]||0)); }
+
+function fmt(n){
+  if(n < 10000) return Math.floor(n).toLocaleString("zh-Hant");
+  var units = [[1e16,"京"],[1e12,"兆"],[1e8,"億"],[1e4,"萬"]];
+  for(var i=0;i<units.length;i++){
+    if(n >= units[i][0]) return (n/units[i][0]).toFixed(2).replace(/\.?0+$/,"") + units[i][1];
+  }
+  return Math.floor(n).toString();
+}
+function $(id){ return document.getElementById(id); }
+var toastTimer = null;
+function toast(msg){
+  var t = $("toast"); t.textContent = msg; t.classList.add("show");
+  clearTimeout(toastTimer); toastTimer = setTimeout(function(){ t.classList.remove("show"); }, 3200);
+}
+function costumeOf(intimacy){
+  var c = COSTUMES[0];
+  COSTUMES.forEach(function(x){ if(intimacy >= x.at) c = x; });
+  return c;
+}
+function nextCostume(intimacy){
+  for(var i=0;i<COSTUMES.length;i++) if(intimacy < COSTUMES[i].at) return COSTUMES[i];
+  return null;
+}
+
+/* ---------- 點擊 ---------- */
+$("portrait").addEventListener("click", function(ev){
+  var gain = clickPower();
+  S.hearts += gain; S.totalHearts += gain; S.clicks++;
+  S.maids[S.mainMaid].intimacy += 1; if(S.clicks>=1) unlockAch("first_click"); checkIntimacyAch();
+  var f = document.createElement("div");
+  f.className = "float"; f.textContent = "+" + fmt(gain) + " 💗";
+  var r = $("stage").getBoundingClientRect();
+  f.style.left = (ev.clientX - r.left - 20) + "px";
+  f.style.top  = (ev.clientY - r.top - 10) + "px";
+  $("stage").appendChild(f);
+  setTimeout(function(){ f.remove(); }, 1000);
+  render();
+});
+
+/* ---------- 面板 ---------- */
+var tab = "helpers";
+$("tabs").addEventListener("click", function(ev){
+  var b = ev.target.closest("button[data-tab]"); if(!b) return;
+  tab = b.dataset.tab;
+  Array.prototype.forEach.call(this.children, function(x){ x.classList.toggle("on", x===b); });
+  renderPanel();
+});
+
+function rowHTML(title, desc, btn){
+  return '<div class="row"><div><div class="t">'+title+'</div><div class="d">'+desc+'</div></div>'+btn+'</div>';
+}
+function renderPanel(){
+  var p = $("panel"), html = "";
+  if(tab === "helpers"){
+    HELPERS.forEach(function(h){
+      var cost = helperCost(h), n = S.helpers[h.id]||0;
+      html += rowHTML(h.emoji+" "+h.name+" ×"+n,
+        "每位 +"+fmt(h.cps*upgradeMult("helper")*maidBonus()*shardMult())+" 愛心/秒",
+        '<button class="buy" data-helper="'+h.id+'" '+(S.hearts<cost?"disabled":"")+'>招募 💗 '+fmt(cost)+'</button>');
+    });
+  } else if(tab === "upgrades"){
+    UPGRADES.forEach(function(u){
+      var owned = !!S.upgrades[u.id];
+      html += rowHTML(u.name, u.desc,
+        owned ? '<button class="ghost" disabled>已擁有</button>'
+              : '<button class="buy" data-upgrade="'+u.id+'" '+(S.hearts<u.cost?"disabled":"")+'>購買 💗 '+fmt(u.cost)+'</button>');
+    });
+  } else if(tab === "maids"){
+    MAIDS.forEach(function(m){
+      var st = S.maids[m.id], c = costumeOf(st.intimacy);
+      var desc = m.title+" · 全體產出 ×"+m.bonus;
+      var btn;
+      if(!st.unlocked){
+        btn = '<button class="buy" data-unlock="'+m.id+'" '+(S.hearts<m.unlock?"disabled":"")+'>解鎖 💗 '+fmt(m.unlock)+'</button>';
+      } else if(S.mainMaid === m.id){
+        btn = '<button class="ghost" disabled>主角中</button>';
+        desc += " · 親密度 "+fmt(st.intimacy)+" · "+c.tier+" "+c.name;
+      } else {
+        btn = '<button class="ghost" data-main="'+m.id+'">設為主角</button>';
+        desc += " · 親密度 "+fmt(st.intimacy)+" · "+c.tier+" "+c.name;
+      }
+      html += rowHTML(m.emoji+" "+m.name, desc, btn);
+    });
+    html += '<p class="small">解鎖女僕後全體產出加成永久生效；親密度靠點擊主角累積，服裝依 N→R→SR→SSR→UR 分級解鎖。</p>';
+  } else if(tab === "gacha"){
+    var g = S.gacha;
+    html += '<p>用愛心選秀，抽到的女僕卡轉為碎片，每碎片全體產出 +0.5%（目前 +'+(g.shards*0.5).toFixed(1)+'%）。</p>'
+      + '<p class="small">機率：UR 1%／SSR 6%／SR 23%／R 70%；90 抽保底 SSR 以上；180 抽天井必出 UR。</p>'
+      + '<p class="small">已抽 '+g.pulls+' 次 · 距保底 '+(90-g.sinceSSR)+' 抽 · 距天井 '+(180-g.sinceUR)+' 抽 · '
+      + '收藏 UR×'+g.counts.UR+' SSR×'+g.counts.SSR+' SR×'+g.counts.SR+' R×'+g.counts.R+'</p>'
+      + '<button class="buy" data-gacha="1" '+(S.hearts<GACHA_COST?"disabled":"")+'>單抽 💗 '+fmt(GACHA_COST)+'</button> '
+      + '<button class="buy" data-gacha="10" '+((S.hearts<GACHA_COST*9&&!(S.freeTenPulls>0))?"disabled":"")+'>'+(S.freeTenPulls>0?('免費十連 ×'+S.freeTenPulls):('十連 💗 '+fmt(GACHA_COST*9)+'（九折）'))+'</button>'
+      + '<div class="gacha-result" id="gachaResult">選秀結果會顯示在這裡</div>';
+  } else if(tab === "anbage"){
+    html += '<p class="small">平台狀態：'+(platformReady()?"已連接 anbage，雲端存檔／排行榜／成就啟用中":"未偵測到 anbage 平台，使用本地存檔")+'</p>'
+      + '<p>帝國等級 Lv.'+empireLevel()+' · 親密度總和 '+fmt(totalIntimacy())+'</p>'
+      + '<p><button class="buy" id="shareBtn">邀請好友一起玩</button> '
+      + '<button class="ghost" id="activityBtn">分享帝國里程碑</button> '
+      + '<button class="ghost" id="rankBtn">查看我的排名</button></p>'
+      + '<div class="gacha-result" id="rankResult">排行榜名次會顯示在這裡</div>';
+  } else if(tab === "shop"){
+    SHOP.forEach(function(it){
+      html += rowHTML(it.emoji+" "+it.name, it.desc+" · "+it.price+" anba coin",
+        '<button class="buy" data-shop="'+it.id+'">購買</button>');
+    });
+    html += '<p class="small">以平台幣 anba coin 購買，購買前會跳出平台確認畫面。</p>';
+  } else if(tab === "save"){
+    html += '<p class="small">存檔自動保存在瀏覽器（localStorage）。匯出存檔碼可備份或搬到其他裝置；格式含版本與校驗碼，之後接雲端存檔沿用同一概念。</p>'
+      + '<textarea id="saveCode" placeholder="存檔碼"></textarea>'
+      + '<p><button class="ghost" id="exportBtn">匯出存檔碼</button> '
+      + '<button class="ghost" id="importBtn">匯入存檔碼</button> '
+      + '<button class="ghost" id="resetBtn">重置進度</button></p>'
+      + '<p class="small">累計愛心 '+fmt(S.totalHearts)+' · 點擊 '+fmt(S.clicks)+' 次</p>';
+  }
+  p.innerHTML = html;
+}
+
+$("panel").addEventListener("click", function(ev){
+  var b = ev.target.closest("button"); if(!b) return;
+  if(b.dataset.helper){
+    var h = HELPERS.filter(function(x){return x.id===b.dataset.helper;})[0];
+    var cost = helperCost(h);
+    if(S.hearts >= cost){ S.hearts -= cost; S.helpers[h.id]++; unlockAch("first_helper"); }
+  } else if(b.dataset.upgrade){
+    var u = UPGRADES.filter(function(x){return x.id===b.dataset.upgrade;})[0];
+    if(S.hearts >= u.cost && !S.upgrades[u.id]){ S.hearts -= u.cost; S.upgrades[u.id]=true; toast("升級完成："+u.name); }
+  } else if(b.dataset.unlock){
+    var m = MAIDS.filter(function(x){return x.id===b.dataset.unlock;})[0];
+    if(S.hearts >= m.unlock){ S.hearts -= m.unlock; S.maids[m.id].unlocked = true; toast(m.name+" 加入帝國！"); unlockAch("recruit_maid"); markMilestone("maid_"+m.id, m.name+" 加入了我的女僕帝國"); }
+  } else if(b.dataset.main){
+    S.mainMaid = b.dataset.main;
+  } else if(b.dataset.gacha){
+    doGacha(parseInt(b.dataset.gacha,10));
+    return; // doGacha 自行 render 並保留結果
+  } else if(b.id === "shareBtn"){ shareApp(); return;
+  } else if(b.id === "activityBtn"){ shareMilestone(); return;
+  } else if(b.id === "rankBtn"){ showRank(); return;
+  } else if(b.dataset.shop){ buyItem(b.dataset.shop); return;
+  } else if(b.id === "exportBtn"){
+    $("saveCode").value = exportCode(); $("saveCode").select();
+    toast("存檔碼已產生，請複製保存");
+    return;
+  } else if(b.id === "importBtn"){
+    if(importCode($("saveCode").value.trim())) toast("匯入成功，歡迎回來，主人");
+    else toast("存檔碼無效，請確認完整複製");
+  } else if(b.id === "resetBtn"){
+    if(confirm("確定要重置帝國進度嗎？此動作無法復原。")){ S = defaultState(); save(); toast("已重置"); }
+    else return;
+  } else return;
+  save(); render();
+});
+
+/* ---------- 選秀 ---------- */
+function rollRarity(){
+  var g = S.gacha;
+  g.pulls++; g.sinceSSR++; g.sinceUR++;
+  var r;
+  if(g.sinceUR >= 180) r = "UR";                       // 天井
+  else if(g.sinceSSR >= 90) r = Math.random() < 1/7 ? "UR" : "SSR"; // 保底
+  else{
+    var x = Math.random(), acc = 0; r = "R";
+    for(var i=0;i<RATES.length;i++){ acc += RATES[i][1]; if(x < acc){ r = RATES[i][0]; break; } }
+  }
+  if(r === "UR"){ g.sinceUR = 0; g.sinceSSR = 0; }
+  else if(r === "SSR"){ g.sinceSSR = 0; }
+  g.counts[r]++; g.shards += SHARDS[r];
+  var maid = MAIDS[Math.floor(Math.random()*MAIDS.length)];
+  return {rarity:r, maid:maid};
+}
+function doGacha(n){
+  var cost = n === 10 ? GACHA_COST*9 : GACHA_COST;
+  if(n === 10 && S.freeTenPulls > 0){ S.freeTenPulls--; cost = 0; }
+  if(S.hearts < cost) return;
+  S.hearts -= cost; unlockAch("first_gacha");
+  var out = [];
+  for(var i=0;i<n;i++){
+    var res = rollRarity();
+    out.push('<span class="rarity '+res.rarity+'">'+res.rarity+'</span> '+res.maid.emoji+" "+res.maid.name);
+  }
+  save(); render();
+  $("gachaResult").innerHTML = out.join("<br>");
+}
+
+/* ---------- 存檔碼 ---------- */
+function checksum(str){
+  var h = 5381;
+  for(var i=0;i<str.length;i++) h = ((h<<5)+h+str.charCodeAt(i)) >>> 0;
+  return h.toString(16);
+}
+function exportCode(){
+  save();
+  var json = JSON.stringify(S);
+  var b64 = btoa(unescape(encodeURIComponent(json)));
+  return "ME1." + b64 + "." + checksum(b64);
+}
+function importCode(code){
+  try{
+    var parts = code.split(".");
+    if(parts.length !== 3 || parts[0] !== "ME1") return false;
+    if(checksum(parts[1]) !== parts[2]) return false;
+    var d = JSON.parse(decodeURIComponent(escape(atob(parts[1]))));
+    if(d.v !== 1) return false;
+    var s = defaultState();
+    for(var k in d) s[k] = d[k];
+    S = s; save(); render();
+    return true;
+  }catch(e){ return false; }
+}
+
+
+/* ---------- anbage 平台層（偵測到才啟用，無平台降級本地） ---------- */
+var SHOP = [
+  {id:"stamina_tea", emoji:"🍵", name:"參茶", desc:"主角女僕親密度 +100", price:30},
+  {id:"ticket_pack", emoji:"🎟️", name:"選秀券禮包", desc:"免費選秀十連 1 次", price:90},
+  {id:"heart_pack", emoji:"💗", name:"愛心禮包", desc:"愛心 +100,000", price:150}
+];
+function platformReady(){ return !!(window.osapi && osapi.appdata && osapi.appdata.get); }
+function empireLevel(){ return Math.floor(Math.log10(S.totalHearts+1)*10)+1; }
+function totalIntimacy(){ var n=0; MAIDS.forEach(function(m){ n+=S.maids[m.id].intimacy; }); return n; }
+
+/* appdata 雲存：base64 分片，每 key ≤900 字元（<1024 bytes），上限 30 key */
+var CLOUD_META="me_meta", CLOUD_PREFIX="me_save_", CLOUD_CHUNK=900, cloudBusy=false, lastCloudAt=0;
+function cloudSave(){
+  if(!platformReady() || cloudBusy) return;
+  cloudBusy=true;
+  try{
+    var json=JSON.stringify(S);
+    var b64=btoa(unescape(encodeURIComponent(json)));
+    var chunks=Math.ceil(b64.length/CLOUD_CHUNK);
+    if(chunks>29){ cloudBusy=false; return; }
+    var data={};
+    for(var i=0;i<chunks;i++) data[CLOUD_PREFIX+i]=b64.substr(i*CLOUD_CHUNK,CLOUD_CHUNK);
+    data[CLOUD_META]=JSON.stringify({savedAt:S.savedAt||Date.now(),chunks:chunks,sum:checksum(b64)});
+    osapi.appdata.update({data:data}).execute(function(r){
+      cloudBusy=false;
+      if(r && !r.error) lastCloudAt=Date.now();
+    });
+  }catch(e){ cloudBusy=false; }
+}
+function cloudLoad(){
+  if(!platformReady()) return;
+  try{
+    osapi.appdata.get({userId:"@me",keys:[CLOUD_META]}).execute(function(r){
+      if(!r || r.error) return;
+      var meta=null;
+      for(var person in r){ if(r[person] && r[person][CLOUD_META]){ try{meta=JSON.parse(r[person][CLOUD_META]);}catch(e){} } }
+      if(!meta || !meta.chunks) { cloudSave(); return; }
+      if((meta.savedAt||0) <= (S.savedAt||0)) return; // 本地較新
+      var keys=[]; for(var i=0;i<meta.chunks;i++) keys.push(CLOUD_PREFIX+i);
+      osapi.appdata.get({userId:"@me",keys:keys}).execute(function(r2){
+        if(!r2 || r2.error) return;
+        var bag=null;
+        for(var person in r2){ if(r2[person] && r2[person][CLOUD_PREFIX+"0"]) bag=r2[person]; }
+        if(!bag) return;
+        var b64=""; for(var i=0;i<meta.chunks;i++) b64+=bag[CLOUD_PREFIX+i]||"";
+        if(checksum(b64)!==meta.sum) return;
+        try{
+          var d=JSON.parse(decodeURIComponent(escape(atob(b64))));
+          if(d.v!==1) return;
+          var s=defaultState(); for(var k in d) s[k]=d[k];
+          if(!s.platform) s.platform={ach:{},milestones:{},grants:{}};
+          if(!s.platform.grants) s.platform.grants={};
+          if(s.freeTenPulls==null) s.freeTenPulls=0;
+          S=s; save(); render(); toast("已載入雲端存檔，歡迎回來，主人");
+        }catch(e){}
+      });
+    });
+  }catch(e){}
+}
+
+/* 排行榜：帝國（累計愛心）與親密度，60 秒節流、只送更高分 */
+var lastSubmit={empire:0,intimacy:0}, lastSubmitAt=0;
+function submitScores(force){
+  if(!window.anbage || !anbage.submitScore) return;
+  var now=Date.now();
+  if(!force && now-lastSubmitAt<60000) return;
+  var empire=Math.min(Math.floor(S.totalHearts),1e12), inti=Math.floor(totalIntimacy());
+  if(empire>lastSubmit.empire){ lastSubmit.empire=empire; anbage.submitScore("empire",empire,function(){}); }
+  if(inti>lastSubmit.intimacy){ lastSubmit.intimacy=inti; anbage.submitScore("intimacy",inti,function(){}); }
+  lastSubmitAt=now;
+}
+function showRank(){
+  var el=$("rankResult");
+  if(!window.anbage || !anbage.getLeaderboard){ el.textContent="未連接 anbage 平台，無法查詢排名"; return; }
+  el.textContent="查詢中…";
+  anbage.getLeaderboard({board:"empire",scope:"all",count:10},function(r){
+    if(!r || r.error){ el.textContent="排名查詢失敗，請稍後再試"; return; }
+    el.innerHTML="帝國榜：我的名次 "+(r.myRank||"—")+" / "+(r.totalResults||0)+" 人 · 分數 "+fmt(r.myScore||0);
+  });
+}
+
+/* 成就：冪等，成功才標記；key 需 Merchant 後台先定義 */
+function unlockAch(key){
+  if(!S.platform) S.platform={ach:{},milestones:{}};
+  if(S.platform.ach[key]) return;
+  if(!window.anbage || !anbage.unlockAchievement) return;
+  anbage.unlockAchievement(key,function(r){
+    if(r && !r.error){ S.platform.ach[key]=true; save();
+      if(!r.alreadyUnlocked && r.achievement) toast("成就解鎖："+r.achievement.name); }
+  });
+}
+function checkIntimacyAch(){
+  var n=totalIntimacy();
+  [800,3000,8000,20000].forEach(function(at){ if(n>=at) unlockAch("intimacy_"+at); });
+  if(S.totalHearts>=1000000) unlockAch("empire_1m");
+}
+
+/* 邀請與里程碑動態（平台 popup 玩家確認） */
+function shareApp(){
+  if(!window.anbage || !anbage.requestShareApp){ toast("未連接 anbage 平台，無法邀請"); return; }
+  anbage.requestShareApp({title:"女僕帝國",body:"一起來打造女僕帝國吧，我的帝國已經 Lv."+empireLevel()+" 了！",params:"from=share"},
+    function(r){ if(r && r.ok) toast("已送出 "+r.sentCount+" 封邀請"); });
+}
+var pendingMilestone=null;
+function markMilestone(id,text){
+  if(!S.platform) S.platform={ach:{},milestones:{}};
+  if(S.platform.milestones[id]) return;
+  S.platform.milestones[id]=true; pendingMilestone=text; save();
+  toast("達成里程碑！到 anbage 分頁可分享動態");
+}
+function shareMilestone(){
+  if(!window.anbage || !anbage.requestCreateActivity){ toast("未連接 anbage 平台，無法發布動態"); return; }
+  var text=pendingMilestone || ("我的女僕帝國來到 Lv."+empireLevel()+"，累計愛心 "+fmt(S.totalHearts)+"！");
+  anbage.requestCreateActivity({title:"女僕帝國",body:text},function(r){
+    if(r && r.ok){ pendingMilestone=null; toast("動態已發布"); }
+  });
+}
+
+/* 道具領取：平台內建 Handler 發放紀錄 -> 本地入帳（paymentId 防重複）-> claim 標記 */
+function applyGrant(g){
+  var count = g.count || 1, i;
+  for(i=0;i<count;i++){
+    if(g.skuId === "stamina_tea"){ S.maids[S.mainMaid].intimacy += 100; }
+    else if(g.skuId === "ticket_pack"){ S.freeTenPulls = (S.freeTenPulls||0) + 1; }
+    else if(g.skuId === "heart_pack"){ S.hearts += 100000; S.totalHearts += 100000; }
+  }
+}
+var claimBusy = false;
+function claimPendingItems(){
+  if(claimBusy || !window.anbage || !anbage.getPendingItems || !anbage.claimItems) return;
+  claimBusy = true;
+  anbage.getPendingItems(function(r){
+    if(!r || r.error || !r.list){ claimBusy = false; return; }
+    if(!S.platform) S.platform = {ach:{},milestones:{},grants:{}};
+    if(!S.platform.grants) S.platform.grants = {};
+    var ids = [], names = [];
+    r.list.forEach(function(g){
+      if(g.claimed) return;
+      ids.push(g.paymentId);
+      if(!S.platform.grants[g.paymentId]){
+        applyGrant(g);
+        S.platform.grants[g.paymentId] = g.skuId;
+        names.push(g.itemName || g.skuId);
+      }
+    });
+    if(!ids.length){ claimBusy = false; return; }
+    save(); render(); cloudSave();
+    anbage.claimItems(ids, function(){
+      claimBusy = false;
+      if(names.length) toast("道具入帳：" + names.join("、"));
+    });
+  });
+}
+
+/* 商店：opensocial.requestPayment，購買成功後領取入帳 */
+function buyItem(id){
+  var it=SHOP.filter(function(x){return x.id===id;})[0]; if(!it) return;
+  if(!window.opensocial || !opensocial.requestPayment || !window.anbageBridge){
+    toast("商店即將開放，敬請期待"); return;
+  }
+  var item=opensocial.newBillingItem({SKU_ID:it.id,PRICE:it.price,COUNT:1,NAME:it.name});
+  var payment=opensocial.newPayment({ITEMS:[item],AMOUNT:it.price});
+  opensocial.requestPayment(payment,function(resp){
+    if(resp && !resp.hadError()){ toast("購買成功："+it.name+"，領取中…"); setTimeout(claimPendingItems, 800); }
+    else{
+      var code=resp && resp.getErrorCode ? resp.getErrorCode() : "";
+      if(code==="cancelled_by_player") toast("已取消購買");
+      else toast("商店即將開放，敬請期待");
+    }
+  });
+}
+
+/* setTitle 顯示帝國等級（等級變化才送） */
+var lastTitleLevel=0;
+function syncTitle(){
+  var lv=empireLevel();
+  if(lv===lastTitleLevel) return;
+  lastTitleLevel=lv;
+  if(window.gadgets && gadgets.window && gadgets.window.setTitle){
+    try{ gadgets.window.setTitle("女僕帝國 Lv."+lv); }catch(e){}
+  }
+  if(lv>1 && lv%10===0) markMilestone("level_"+lv,"女僕帝國升到 Lv."+lv+" 了！");
+}
+
+/* ---------- 渲染與主迴圈 ---------- */
+function render(){
+  $("hearts").textContent = fmt(S.hearts);
+  $("cps").textContent = fmt(cps());
+  $("clickPow").textContent = fmt(clickPower());
+  var m = MAIDS.filter(function(x){return x.id===S.mainMaid;})[0];
+  var st = S.maids[m.id], c = costumeOf(st.intimacy), nx = nextCostume(st.intimacy);
+  $("portrait").textContent = m.emoji;
+  $("maidName").textContent = m.name;
+  $("costume").textContent = c.tier+" · "+c.name+"（"+m.title+"）";
+  $("maidLine").textContent = "「"+m.line+"」";
+  if(nx){
+    var prev = c.at;
+    $("intBar").style.width = Math.min(100,(st.intimacy-prev)/(nx.at-prev)*100)+"%";
+    $("intText").textContent = "親密度 "+fmt(st.intimacy)+" / "+fmt(nx.at)+"（下一階 "+nx.tier+" "+nx.name+"）";
+  } else {
+    $("intBar").style.width = "100%";
+    $("intText").textContent = "親密度 "+fmt(st.intimacy)+"（已達最高階 UR）";
+  }
+  renderPanel(); syncTitle();
+}
+
+/* 離線收益：50% 效率、上限 12 小時 */
+(function offline(){
+  var elapsed = (Date.now() - (S.lastSeen||Date.now()))/1000;
+  if(elapsed > 60 && cps() > 0){
+    var gain = cps() * Math.min(elapsed, 12*3600) * 0.5;
+    S.hearts += gain; S.totalHearts += gain;
+    setTimeout(function(){ toast("離線期間女僕們收集了 💗 "+fmt(gain)+" 愛心"); }, 400);
+  }
+})();
+
+var lastTick = Date.now();
+setInterval(function(){
+  var now = Date.now(), dt = (now-lastTick)/1000; lastTick = now;
+  var gain = cps()*dt;
+  if(gain > 0){ S.hearts += gain; S.totalHearts += gain; }
+  $("hearts").textContent = fmt(S.hearts);
+  $("cps").textContent = fmt(cps());
+}, 200);
+setInterval(function(){ save(); if(tab !== "save") renderPanel(); }, 5000);
+setInterval(function(){ save(); cloudSave(); submitScores(false); }, 30000);
+document.addEventListener("visibilitychange",function(){ if(document.hidden){ save(); cloudSave(); submitScores(true); } });
+window.addEventListener("beforeunload",function(){ cloudSave(); });
+window.addEventListener("beforeunload", save);
+render();
+cloudLoad();
+setTimeout(function(){
+  if(S.clicks>=1) unlockAch("first_click");
+  if(Object.keys(S.helpers).some(function(k){ return S.helpers[k]>0; })) unlockAch("first_helper");
+  checkIntimacyAch();
+  claimPendingItems();
+}, 2500);
+
+/* anbage 環境偵測（MVP 不依賴，之後接 API 用） */
+if(window.gadgets && gadgets.window && gadgets.window.adjustHeight){
+  try{ gadgets.window.adjustHeight(720); }catch(e){}
+}
+syncTitle();
+</script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!--
+  女僕帝國（Maid Empire）anbage gadget MVP
+  上架前請把下方 Content href 的 YOUR-HOST 換成實際靜態託管網址（https），
+  並確認 index.html 與本檔同目錄。詳見 README.md。
+-->
+<Module>
+  <ModulePrefs title="女僕帝國"
+    description="放置型女僕養成遊戲：點擊收集愛心、招募幫手、解鎖女僕、選秀抽獎，打造屬於你的女僕帝國。"
+    author="anbage"
+    width="960" height="720">
+    <Require feature="opensocial-0.8" />
+    <Require feature="anbage" />
+    <Require feature="osapi" />
+    <Require feature="dynamic-height" />
+    <Require feature="settitle" />
+    <Require feature="opensocial-payment" />
+  </ModulePrefs>
+  <Content type="url" view="default,canvas" href="https://www.antfiretoolbox.app/maid-empire/index.html" />
+</Module>
